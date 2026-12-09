@@ -64,46 +64,50 @@ ARTICLE_FIELD_TOGGLES = {
     "withDisallowedReplyControls": False,
 }
 
-GQL_FEATURES = {  # search values here (view source) https://x.com/
+GQL_FEATURES = {  # feature flags shared by X web GraphQL operations
     "articles_preview_enabled": True,
     "c9s_tweet_anatomy_moderator_badge_enabled": True,
     "communities_web_enable_tweet_community_results_fetch": True,
-    "creator_subscriptions_quote_tweet_preview_enabled": False,
     "creator_subscriptions_tweet_preview_api_enabled": True,
     "freedom_of_speech_not_reach_fetch_enabled": True,
     "graphql_is_translatable_rweb_tweet_is_translatable_enabled": True,
     "longform_notetweets_consumption_enabled": True,
-    "longform_notetweets_inline_media_enabled": True,
+    "longform_notetweets_inline_media_enabled": False,
     "longform_notetweets_rich_text_read_enabled": True,
     "responsive_web_edit_tweet_api_enabled": True,
     "responsive_web_enhance_cards_enabled": False,
-    "responsive_web_graphql_exclude_directive_enabled": True,
-    "responsive_web_graphql_skip_user_profile_image_extensions_enabled": False,
-    "responsive_web_grok_community_note_auto_translation_is_enabled": False,
+    "responsive_web_grok_community_note_auto_translation_is_enabled": True,
     "responsive_web_graphql_timeline_navigation_enabled": True,
-    "responsive_web_grok_imagine_annotation_enabled": False,
-    "responsive_web_media_download_video_enabled": False,
+    "responsive_web_grok_imagine_annotation_enabled": True,
     "responsive_web_profile_redirect_enabled": True,
     "responsive_web_twitter_article_tweet_consumption_enabled": True,
-    "rweb_tipjar_consumption_enabled": True,
-    "rweb_video_timestamps_enabled": True,
+    "rweb_tipjar_consumption_enabled": False,
     "standardized_nudges_misinfo": True,
-    "tweet_awards_web_tipping_enabled": False,
     "tweet_with_visibility_results_prefer_gql_limited_actions_policy_enabled": True,
-    "tweet_with_visibility_results_prefer_gql_media_interstitial_enabled": False,
-    "tweetypie_unmention_optimization_enabled": True,
     "verified_phone_label_enabled": False,
     "view_counts_everywhere_api_enabled": True,
     "responsive_web_grok_analyze_button_fetch_trends_enabled": False,
     "premium_content_api_read_enabled": False,
-    "profile_label_improvements_pcf_label_in_post_enabled": False,
-    "responsive_web_grok_share_attachment_enabled": False,
-    "responsive_web_grok_analyze_post_followups_enabled": False,
-    "responsive_web_grok_image_annotation_enabled": False,
-    "responsive_web_grok_analysis_button_from_backend": False,
-    "responsive_web_jetfuel_frame": False,
-    "rweb_video_screen_enabled": True,
+    "profile_label_improvements_pcf_label_in_post_enabled": True,
+    "responsive_web_grok_share_attachment_enabled": True,
+    "responsive_web_grok_analyze_post_followups_enabled": True,
+    "responsive_web_grok_image_annotation_enabled": True,
+    "responsive_web_grok_analysis_button_from_backend": True,
+    "responsive_web_jetfuel_frame": True,
+    "rweb_video_screen_enabled": False,
     "responsive_web_grok_show_grok_translated_post": True,
+    "rweb_cashtags_enabled": True,
+    "responsive_web_jetfuel_supplementary_frame_enabled": False,
+    "rweb_cashtags_composer_attachment_enabled": True,
+    "rweb_sports_post_context_enabled": True,
+    "x_elections_post_context_enabled": True,
+    "responsive_web_grok_annotations_enabled": True,
+    "rweb_conversational_replies_downvote_enabled": False,
+    "content_disclosure_indicator_enabled": True,
+    "content_disclosure_ai_generated_indicator_enabled": True,
+    "post_ctas_fetch_enabled": True,
+    "responsive_web_nested_quote_preview_enabled": True,
+    "responsive_web_made_on_x_label_enabled": False,
 }
 
 KV = dict | None
@@ -242,7 +246,8 @@ class API:
         toggles: dict | None = None,
     ):
         queue, cur, cnt, active = op.split("/")[-1], None, 0, True
-        kv, ft = {**kv}, {**GQL_FEATURES, **(ft or {})}
+        kv = {**kv}
+        ft = {**GQL_FEATURES, **(ft or {})}
         empty_pages = 0
         seen: set[tuple[str, ...]] = set()
 
@@ -300,10 +305,17 @@ class API:
             "count": 20,
             "product": "Latest",
             "querySource": "typed_query",
+            "withQuickPromoteEligibilityTweetFields": False,
             **(kv or {}),
         }
-        toggles = {"withArticleRichContentState": False}
-        async with aclosing(self._gql_items(op, kv, limit=limit, toggles=toggles)) as gen:
+        # X only sends this variable for Top and People search products.
+        if kv.get("product") in ("Top", "People"):
+            kv["withGrokTranslatedBio"] = True
+        else:
+            kv.pop("withGrokTranslatedBio", None)
+
+        # SearchTimeline does not send fieldToggles in the captured web request.
+        async with aclosing(self._gql_items(op, kv, limit=limit, toggles=None)) as gen:
             async for x in gen:
                 yield x
 
